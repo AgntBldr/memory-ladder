@@ -1,5 +1,47 @@
 # Changelog
 
+## 3.4.1
+
+**A fix release for the close-out hooks. `closeout.pushRef` now applies only to the project's own repository and its worktrees; another repository the session edits is checked against its own upstream. The public test suite passes again: 3.4.0 left public tests pinned to the 3.3.10 settings, install output and wording. No gate check, hook or configuration key is added.**
+
+- Upgrade from 3.4.0 with `node scripts/upgrade.mjs --target <PROJECT> --check`, then `node scripts/upgrade.mjs --target <PROJECT> --live-memory`.
+
+Close-out
+
+- The host rule's push check uses `closeout.pushRef` (default: the branch's upstream) only for a checkout of the project's own repository. Another repository the session edits, such as a separate notes repository, is checked against its own upstream, and one with no upstream has nowhere to push and is not reported.
+
+Docs
+
+- GLOSSARY defines `hooks.closeout`, and the close-out entries sit in sorted order. STARTER names the close-out hooks and `--no-closeout`.
+- HOW-IT-WORKS shows the installer's `close-out hooks:` line and the 3.4.1 gate output, and its close-out section moves into the session steps. To stay under its size limit it drops text it repeated: the batch and repeat summary (its 3.2.7 section has the commands), three finding rows that section covers, and the brain-node and pin limits, which LIMITS.md gives.
+
+Instructions
+
+- The shipped-lines catalog lists v3.4.0, so an update reads the standard block 3.4.0 wrote, and each of its lines, as kit wording.
+
+## 3.4.0
+
+**Close-out hooks: Claude Code now closes out each round of work without being asked, and "safe to compact?" is answered from the files, never from memory. Install and upgrade wire five hooks by default, and the gate warns when they are missing. 3.4.0 adds one engine script, `memory-closeout.mjs`, one hook template, `settings.closeout.json`, and one gate check, `hooks.closeout`. It adds no key to the shipped configuration.**
+
+- Upgrade from 3.3.10 with `node scripts/upgrade.mjs --target <PROJECT> --check`, then `node scripts/upgrade.mjs --target <PROJECT> --live-memory`. Start a new Claude Code session afterwards: hooks are read when a session starts.
+- Opt out with `--no-closeout`, which persists `closeout: false` in KIT.local.json. `MEMORY_CLOSEOUT=off` in the environment turns the hooks off for one process, such as a headless `claude -p` run.
+
+Close-out
+
+- A session's work is measured by content: HEAD plus a hash of every changed file, from the session start or from the session's last close-out receipt. Files that were already changed when the session started never count. Timestamps never decide it: a matching size and modification time only lets the per-turn Stop check reuse a hash, and the receipt and compaction checks hash again. The state lives in the repository's git directory (`memory-closeout/<session>.json`), never in the work tree.
+- The receipt is `node scripts/memory/memory-closeout.mjs done --memory "updated | covered (<reason>)" --lessons "written: <file.md>, ... | none (<reason>)" --roadmap "updated | holds: <exact roadmap text>"`. Each statement is checked against the files: a record changed (the in-repo memory folder, the roadmap, the log, and `closeout.records`), each named lesson file changed, and the roadmap changed or holds the quoted text. These are the three conditions of safe to compact; the receipt never runs a handover.
+- Stop: `closeout.stop` is `nudge` by default: the owner sees a one-line message, and the hook blocks only work that was committed without a receipt. `block` asks for a close-out whenever a round leaves work without a receipt. `off` does nothing. The same debt is blocked once, and a chain of continuations at most three times; after that the owner sees a message instead.
+- PreCompact refuses a manual `/compact` while work has no receipt (`closeout.blockManualCompact`, default true); `/compact --force`, with `--force` as the first word, compacts anyway. An automatic compaction is never refused: the summary is told to keep the debt list and the owner's words, and the owner's messages since the receipt are saved from the transcript and shown again by SessionStart after the compaction.
+- UserPromptSubmit adds the close-out report to a prompt that mentions compacting, closing out, the roadmap or records, so "safe to compact?" is answered from the report.
+- An Edit, Write, MultiEdit or NotebookEdit in another checkout (a worktree) adds that checkout before the edit; `memory-closeout.mjs watch <dir>` adds one by hand.
+- Host rules stay apart from the verdict: `closeout.require` (`commit`, `push`) with `closeout.pushRef` (default: the branch's upstream) print on their own line, and the report says NOT YET when the records are closed out but a host rule is unmet.
+- Failures are visible and never block: a hook that cannot check prints a message to the owner; a receipt commit that is gone makes the close-out UNKNOWN, and `memory-closeout.mjs restart` measures from now.
+- A new session hears once about work another session in the same repository left without a receipt.
+
+Instructions
+
+- The Reports line takes the safe-to-compact answer from `memory-closeout.mjs report`, and the last line of the block names the close-out hooks and the `done` command the Stop hook shows.
+
 ## 3.3.10
 
 **A handover now says whether it is safe to compact by one definition, and proves it from the files it wrote: memory is updated, learning is added, and the roadmap holds the current state. A full handover needs a new input, `roadmap`; without it the verdict is NOT SAFE. A lesson can be saved at once as a draft and finished later. 3.3.10 adds two gate checks, `lesson.draft` and `lesson.draft-text`, which cannot fire before a project's first draft lesson, and widens none.**

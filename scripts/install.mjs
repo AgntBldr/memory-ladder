@@ -26,7 +26,7 @@ export function options(argv) {
       if(!argv[i+1] || argv[i+1].startsWith('--')) throw new Error('Missing '+key);
       if(key==='--replace-skill') (out['replace-skill']??=[]).push(argv[++i]);
       else out[key.slice(2)] = argv[++i];
-    } else if(['--no-new-session-hook','--no-guard','--no-gitignore-fix','--dry-run','--check','--force-skills','--backup','--accept-separate-memory','--live-memory','--memory-only'].includes(key)) out[key.slice(2)] = true;
+    } else if(['--no-new-session-hook','--no-guard','--no-closeout','--no-gitignore-fix','--dry-run','--check','--force-skills','--backup','--accept-separate-memory','--live-memory','--memory-only'].includes(key)) out[key.slice(2)] = true;
     else throw new Error('Unknown option '+key);
   }
   if(!out.target) throw new Error('--target is required');
@@ -40,6 +40,7 @@ export function usage(script) {
   --memory-dir <MEMORY>  Use this private memory directory.
   --accept-separate-memory  Explicitly accept a separate memory despite an in-repo router.
   --no-guard            Skip guard hooks and persist guard: false in KIT.local.json.
+  --no-closeout         Skip the close-out hooks and persist closeout: false in KIT.local.json.
   --no-new-session-hook Remove the phrase hook and its permission; persist the opt-out.
   --replace-skill <NAME> Back up and replace this kit skill, including a foreign skill.
   --no-gitignore-fix    Warn with every ignored installed file and matching .gitignore line;
@@ -69,6 +70,22 @@ export function mergeGuardHooks(settings, template) {
   }
   return added;
 }
+// Close-out hooks (kit 3.4.0): each event's entry is added unless a memory-closeout.mjs hook with the same command word is there.
+export function mergeCloseoutHooks(settings, template) {
+  settings.hooks ??= {};
+  if(typeof settings.hooks !== 'object' || Array.isArray(settings.hooks)) throw Error('settings.json hooks must be an object');
+  let added=false;
+  for(const [event,entries] of Object.entries(template.hooks)) {
+    settings.hooks[event] ??= [];
+    if(!Array.isArray(settings.hooks[event])) throw Error('hooks.'+event+' must be an array');
+    const word=entries[0].hooks[0].command.trim().split(/\s+/).pop(), matcher=entries[0].matcher;
+    // The same command under another matcher (say Read in place of the edit tools) does not count as present.
+    const present=settings.hooks[event].some(entry=>(matcher===undefined||entry?.matcher===matcher) && entry?.hooks?.some(h=>typeof h?.command==='string' && h.command.includes('memory-closeout.mjs') && h.command.trim().split(/\s+/).pop()===word));
+    if(!present) { settings.hooks[event].push(...structuredClone(entries)); added=true; }
+  }
+  return added;
+}
+export const closeoutStatus=(opts,local,added)=>'close-out hooks: '+(opts['no-closeout']?'skipped (--no-closeout)':local.closeout===false?'skipped (KIT.local.json closeout: false)':added?(opts.check||opts['dry-run']?'would add':'added')+' (SessionStart, PreToolUse edits, UserPromptSubmit, Stop, PreCompact)':'present');
 export const ignoreText = '.kit-backup-*/\nKIT.local.json\nfleet.local.json\n';
 export function withIgnores(text='') {
   const original=text;
@@ -171,7 +188,9 @@ export function install(opts, root = kitRoot) {
   const localBefore=JSON.stringify(local);
   const skipGuard=opts['no-guard'] || local.guard===false;
   const guardAdded=!skipGuard && mergeGuardHooks(settings,readJSON(path.join(root,'templates/settings.guard.json')));
+  const closeoutAdded=!(opts['no-closeout'] || local.closeout===false) && mergeCloseoutHooks(settings,readJSON(path.join(root,'templates/settings.closeout.json')));
   const sessionChanged=sessionSettings(settings,local,opts,root);
+  console.log(closeoutStatus(opts,local,closeoutAdded));
   console.log('settings: '+(opts['no-guard']?'skipped (--no-guard)':local.guard===false?'skipped (KIT.local.json guard: false)':guardAdded?(opts.check||opts['dry-run']?'guard hooks: would add':'guard hooks added')+' (PreToolUse Bash|PowerShell, UserPromptSubmit)':'present'));
   const receipt={version,source:'memory-ladder-kit',installedAt:new Date().toISOString()};
   const oldManifestFile=path.join(engine,'MANIFEST.json');
@@ -196,6 +215,7 @@ export function install(opts, root = kitRoot) {
     local.memoryDir=memory.dir;
   }
   if(opts['no-guard']) local.guard=false;
+  if(opts['no-closeout']) local.closeout=false;
   if(JSON.stringify(local)!==localBefore) planned.push([localFile,JSON.stringify(local,null,2)+'\n']);
   const ignoreFile=path.join(engine,'.gitignore');
   const ignored=fs.existsSync(ignoreFile)?fs.readFileSync(ignoreFile,'utf8'):'';
@@ -208,7 +228,7 @@ export function install(opts, root = kitRoot) {
   const instructionPlan=standardBlockPlan(target,root,{...opts,inRepo,install:true});
   if(instructionPlan.refusal) { if(!(opts.check||opts['dry-run'])) throw new Error(instructionPlan.refusal); console.log('install: '+instructionPlan.refusal); }
   planned.push(...instructionPlan.writes);
-  if(addHook || guardAdded || sessionChanged) planned.push([settingsFile,JSON.stringify(settings,null,2)+'\n']);
+  if(addHook || guardAdded || closeoutAdded || sessionChanged) planned.push([settingsFile,JSON.stringify(settings,null,2)+'\n']);
   const newRepo=!inRepo && !fs.existsSync(path.join(memory.dir,'.git'));
   const brainPaths=writeBrainIndex?brainIndexPairs(target,projectConfig,generateIndex({repo:target,config:projectConfig})).pairs.map(([file])=>path.join(target,file)):[];
   const memoryPaths=inRepo&&fs.existsSync(memory.dir)?fs.readdirSync(memory.dir).filter(f=>fs.statSync(path.join(memory.dir,f)).isFile()).map(f=>path.join(memory.dir,f)):[];

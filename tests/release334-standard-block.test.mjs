@@ -24,9 +24,12 @@ const first60 = text => Array.from(text.replace(/\r\n/g, '\n').replace(/\n[ \t]*
 const SESSION_330 = '- Session phrases: when a message is only "We are starting a new session - read this and let me know when we can start" or "handover" (or /new-session, /handover), run `node scripts/memory/new-session.mjs dispatch --message "<the message>"` and follow its output; never inside a subagent or `codex exec` brief. Offer /handover at a stage end or on wrap-up.';
 const REPORTS_331 = '- Reports: never a wall of text. Group facts under short bold headings, one fact per bullet, a blank line between groups. Link every file you name (a path relative to the project root) and every board or page by its full URL. End finished work by saying whether it is safe to compact; say yes only if /handover reported it since the last change.';
 const SESSION_NOW = '- Session phrases: when a message is only "We are starting a new session - read this and let me know when we can start" or "handover" (or /new-session, /handover), run `node scripts/memory/new-session.mjs dispatch --message "<the message>"` and follow its output; never inside a subagent or `codex exec` brief. Run /handover only when the operator asks for it; do not offer it unprompted.';
-const REPORTS_NOW = '- Reports: never a wall of text. Group facts under short bold headings, one fact per bullet, a blank line between groups. Link every file you name (a path relative to the project root) and every board or page by its full URL. End finished work (a delivery, a run or a wave) by saying whether it is safe to compact. It is safe only when all three hold: memory is updated, learning is added (lessons written, or saved as a draft to finish later, or you state there is none), and the roadmap holds the current state (you updated it, or you name the line that already holds it). Saying nothing about the roadmap is not enough. Otherwise say "not safe yet" and name what is missing. A commit or a /handover is not required for it. Separately, report anything left uncommitted or unpushed and any gate FAIL.';
+const REPORTS_NOW = '- Reports: never a wall of text. Group facts under short bold headings, one fact per bullet, a blank line between groups. Link every file you name (a path relative to the project root) and every board or page by its full URL. End finished work (a delivery, a run or a wave) by saying whether it is safe to compact; take the answer from `node scripts/memory/memory-closeout.mjs report`, never from memory. It is safe only when all three hold: memory is updated, learning is added (lessons written, or saved as a draft to finish later, or you state there is none), and the roadmap holds the current state (you updated it, or you name the line that already holds it). Saying nothing about the roadmap is not enough. Otherwise say "not safe yet" and name what is missing. A commit or a /handover is not required for it. Separately, report anything left uncommitted or unpushed and any gate FAIL.';
+// Since 3.4.0 the last line of the block names the close-out hooks; 3.2.7 to 3.3.10 wrote HOOKS_331.
+const HOOKS_331 = 'Claude Code runs the command guard and the clock line from .claude/settings.json; other agents are guarded by the hard-rule cards, the git hooks and the gate.';
+const HOOKS_NOW = 'Claude Code runs the command guard, the clock line and the close-out hooks from .claude/settings.json (when the Stop hook asks for a close-out, record the round, write lessons or decide none, then run the `memory-closeout.mjs done` command it shows); other agents are guarded by the hard-rule cards, the git hooks and the gate.';
 // The memory gate section as a 3.3.1 install wrote it.
-const old331 = template.replace(SESSION_NOW, SESSION_330).replace(REPORTS_NOW, REPORTS_331);
+const old331 = template.replace(SESSION_NOW, SESSION_330).replace(REPORTS_NOW, REPORTS_331).replace(HOOKS_NOW, HOOKS_331);
 const CUSTOM = '- Synthetic project rule: keep the widget log tidy.';
 const withCustom = (text, unit = CUSTOM) => text.replace('- Claude Code uses SessionStart', unit + '\n- Claude Code uses SessionStart');
 const sortTool = path.join(kitRoot, 'scripts/instructions-sort.mjs');
@@ -130,7 +133,8 @@ test('B-T5 an old section of shipped kit wording is replaced without questions',
   const checked = f.run(['--check']);
   assert.equal(checked.status, 1);
   const lines = checked.stdout.split(/\r?\n/);
-  assert.ok(lines.includes(`REPLACE ${unitId('## Memory gate')} (kit pre-3.2.0..v3.3.9): ## Memory gate`));
+  assert.ok(lines.includes(`REPLACE ${unitId('## Memory gate')} (kit pre-3.2.0..v3.4.0): ## Memory gate`));
+  assert.ok(lines.includes(`REPLACE ${unitId(HOOKS_331)} (kit v3.2.7..v3.3.10): ${first60(HOOKS_331)}`));
   assert.ok(lines.includes(`REPLACE ${unitId(SESSION_330)} (kit v3.3.0..v3.3.3): ${first60(SESSION_330)}`));
   assert.ok(lines.includes(`REPLACE ${unitId(REPORTS_331)} (kit v3.3.1..v3.3.3): ${first60(REPORTS_331)}`));
   assert.ok(!lines.some(line => /^(?:UNCLEAR|KEEP|DROP) /.test(line)));
@@ -232,6 +236,7 @@ test('an instruction file that is not UTF-8 refuses before any write', t => {
 test('B-T19 the template and the handover skill carry the confirmed wording', () => {
   const lines = template.split('\n');
   assert.equal(lines[11], SESSION_NOW);assert.equal(lines[12], REPORTS_NOW);
+  assert.deepEqual(lines.filter(line => line.startsWith('Claude Code runs ')), [HOOKS_NOW]);
   const skill = read(path.join(kitRoot, 'skills/handover/SKILL.md')), description = skill.split('\n').find(line => line.startsWith('description:'));
   assert.ok(description.endsWith('Run only when asked; never offered unprompted.'));
   assert.ok(!skill.includes('Offer at stage end/wrap-up; the user decides.'));
@@ -283,8 +288,8 @@ test('B-T9 conflicting general ledger entries leave the line unclear and show bo
 
 test('B-T11 the session phrases and reports lines stay byte-identical inside the block', t => {
   const before = '# Host\n\n' + template + '\n## Next\nKeep.\n', result = planned(t, before).plan();
-  // The session phrases line is also in the catalog for v3.3.8 and v3.3.9, which wrote it unchanged; the reports line is new.
-  for (const [line, source] of [[SESSION_NOW, 'kit v3.3.8..v3.3.9'], [REPORTS_NOW, 'current template']]) {
+  // The session phrases line is also in the catalog for v3.3.8 to v3.4.0, which wrote it unchanged; the reports line for v3.4.0, which wrote it first.
+  for (const [line, source] of [[SESSION_NOW, 'kit v3.3.8..v3.4.0'], [REPORTS_NOW, 'kit v3.4.0..v3.4.0']]) {
     assert.ok(result.lines.includes(`REPLACE ${unitId(line)} (${source}): ${first60(line)}`));
     assert.equal(result.written('AGENTS.md').split(line + '\n').length, 2);
   }

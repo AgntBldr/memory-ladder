@@ -64,7 +64,7 @@ In these steps, `<PROJECT>` is the full path of your project folder. The engine 
      character that is not a letter or a digit replaced by `-`. On Windows, `~` is your `%USERPROFILE%` folder,
      and the slug is derived from the project path. The label in brackets after the path says
      how the folder was chosen; on a first install it can read `(--memory-dir)` even when you passed no flag.
-   - The gate summary looks like `memory-check 3.3.10 [all]: 0 FAIL, 1 WARN, 0 allowed, ...`. **0 FAIL means the
+   - The gate summary looks like `memory-check 3.4.1 [all]: 0 FAIL, 1 WARN, 0 allowed, ...`. **0 FAIL means the
      install worked.** The one WARN is `repo.remote`: the new memory repository has no remote yet. Step 4 adds it.
 
 4. Back up the memory. Replace `<PRIVATE_REMOTE>` with the clone URL of your private remote:
@@ -319,6 +319,7 @@ Claude Code also runs PreToolUse command guard and UserPromptSubmit clock hooks 
 The guard commands are `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-guard.mjs" pretooluse` and `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-guard.mjs" prompt`.
 Installation refreshes scripts/memory/enforce-rules.kit.json and seeds host-owned scripts/memory/enforce-rules.json only when absent; starter rules warn.
 The independent UserPromptSubmit phrase hook runs `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/new-session.mjs" detect`; it adds both `Bash(node scripts/memory/new-session.mjs:*)` and `PowerShell(node scripts/memory/new-session.mjs:*)` to permissions.allow. --no-new-session-hook persists newSessionHook: false and removes only this exact hook and both permissions; true plus upgrade restores them.
+Claude Code also runs the close-out hooks unless --no-closeout was given (persisted as closeout: false): `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-closeout.mjs" session-start` (SessionStart), `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-closeout.mjs" edit` (PreToolUse Edit|Write|MultiEdit|NotebookEdit), `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-closeout.mjs" prompt` (UserPromptSubmit), `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-closeout.mjs" stop` (Stop) and `node "${CLAUDE_PROJECT_DIR:-.}/scripts/memory/memory-closeout.mjs" precompact` (PreCompact). They run local git commands (status, hashing and log) in the project and in any other git checkout Claude edits during the session, keep their state in the repository's git directory (memory-closeout/), and never write a work tree. At a compaction they read the end of the session transcript (up to 8 MB), keep the owner's last messages there with recognised secrets redacted until the next close-out receipt, and show them to Claude again after the compaction; closeout.ownerMessages: false turns that off. State files older than 14 days are removed at a later session start. The Stop hook can ask Claude to keep working, and PreCompact can refuse a manual /compact; MEMORY_CLOSEOUT=off turns them off for one process.
 The gate uses `scripts/memory/MANIFEST.json` to report edited kit files.
 Details are in [SECURITY.md](SECURITY.md).
 

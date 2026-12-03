@@ -139,13 +139,15 @@ for(const name of ['KIT.json','KIT.local.json']) test('malformed '+name+' gives 
   assert.match(r.stdout+r.stderr,new RegExp(name.replaceAll('.','\\.')));assert.doesNotMatch(r.stdout+r.stderr,/SyntaxError|at JSON.parse/);assert.equal((r.stdout+r.stderr).trim().split(/\r?\n/).length,1);
 });
 test('BOM settings read; existing hook preserves exact bytes',t=>{
-  // Install preserves bytes when all shipped hooks already exist, including the guard hooks.
+  // Install preserves bytes when all shipped hooks already exist, including the guard hooks and (since 3.4.0) the close-out hooks.
   const f=fixture(t),p=path.join(f.target,'.claude/settings.json'),settings=json(path.join(kitRoot,'templates/settings.sessionstart.json'));
   Object.assign(settings.hooks,json(path.join(kitRoot,'templates/settings.guard.json')).hooks);
   settings.hooks.UserPromptSubmit.push(...json(path.join(kitRoot,'templates/settings.newsession.json')).hooks.UserPromptSubmit);
+  for(const [event,entries] of Object.entries(json(path.join(kitRoot,'templates/settings.closeout.json')).hooks)) (settings.hooks[event]??=[]).push(...entries);
   settings.permissions={allow:['Bash(node scripts/memory/new-session.mjs:*)','PowerShell(node scripts/memory/new-session.mjs:*)']};
   const bytes='\uFEFF'+JSON.stringify(settings)+'\r\n';put(p,bytes);const result=ok(f.install());assert.equal(read(p),bytes);
   assert.ok(result.stdout.split(/\r?\n/).includes('settings: present'));
+  assert.ok(result.stdout.split(/\r?\n/).includes('close-out hooks: present'));
 });
 for(const value of [[],42,null,'scalar']) test('non-object settings '+JSON.stringify(value)+' refuses before writes',t=>{
   const f=fixture(t);put(path.join(f.target,'.claude/settings.json'),JSON.stringify(value));const before=tree(f.root,{git:true});const r=f.install();assert.equal(r.status,1);assert.match(r.stderr,/settings.json.*object/);assert.deepEqual(tree(f.root,{git:true}),before);

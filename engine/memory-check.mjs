@@ -1,4 +1,4 @@
-import {validateConfigPaths, handoverFiles} from './lib.mjs';
+import {validateConfigPaths, handoverFiles, mainWorktree} from './lib.mjs';
 import {normalizeEol, writeText, lessonCases, regularFileOrAbsent} from './lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -272,6 +272,24 @@ export function runCheck({ memoryDir, repo, scope = 'all', config = loadConfig()
     try { settings = JSON.parse(read(path.join(repo, '.claude/settings.json'))); } catch {}
     const hasGuard = value => value && typeof value === 'object' && (typeof value.command === 'string' && value.command.includes('memory-guard.mjs') || Object.values(value).some(hasGuard));
     if (!fs.existsSync(kitFile) && hasGuard(settings?.hooks)) ruleProblem('WARN', kitFile, `rules file ${relativeRules(kitFile)} is missing; the command guard has no kit rules; run upgrade`);
+    // Kit 3.4.0: an installed project shows at once when its close-out hooks are missing or point at a missing script.
+    if (fs.existsSync(path.join(repo, 'scripts/memory/KIT.json'))) {
+      const commands = [], collect = value => { if (value && typeof value === 'object') { if (typeof value.command === 'string') commands.push(value.command.trim()); Object.values(value).forEach(collect); } };
+      collect(settings?.hooks);
+      // Only a project whose Claude Code settings carry the kit's own hooks is expected to carry these; other agents have no settings.
+      const kitWired = commands.some(c => /memory-(?:check|guard)\.mjs/.test(c));
+      // Each hook must sit under its own event (and, for edits, the edit tools' matcher); the command alone is not enough.
+      const wiredAt = (event, word, matcher) => [settings?.hooks?.[event]].flat().some(entry => entry && (matcher === undefined || entry.matcher === matcher) &&
+        [entry.hooks].flat().some(h => typeof h?.command === 'string' && h.command.includes('memory-closeout.mjs') && h.command.trim().split(/\s+/).pop() === word));
+      const places = [['SessionStart', 'session-start'], ['PreToolUse', 'edit', 'Edit|Write|MultiEdit|NotebookEdit'], ['UserPromptSubmit', 'prompt'], ['Stop', 'stop'], ['PreCompact', 'precompact']];
+      const words = places.map(p => p[1]), missing = places.filter(([event, word, matcher]) => !wiredAt(event, word, matcher)).map(p => p[1]);
+      const warn = kitWired && missing.length > 0, fail = missing.length < words.length && !fs.existsSync(path.join(repo, 'scripts/memory/memory-closeout.mjs'));
+      // The opt-out is read only when there is something to report: finding the main checkout costs git processes on every gate run.
+      let local = {};
+      if (warn || fail) try { local = JSON.parse(read(path.join(fs.statSync(path.join(repo, '.git')).isFile() ? mainWorktree(repo) : repo, 'scripts/memory/KIT.local.json'))); } catch {}
+      if (warn && local.closeout !== false) add('WARN', 'hooks.closeout', '.claude/settings.json', null, `close-out hooks not wired (${missing.join(', ')}); run the kit upgrade, or set closeout: false in scripts/memory/KIT.local.json`);
+      if (fail && local.closeout !== false) add('FAIL', 'hooks.closeout', '.claude/settings.json', null, 'close-out hooks are wired but scripts/memory/memory-closeout.mjs is missing; run the kit upgrade');
+    }
   }
   const lessonIds = new Set(files.map(f => lessonIdentity(f.file)).filter(Boolean));
   for (const rule of guard.rules) for (const id of [rule.lesson ?? []].flat()) if (!lessonIds.has(id))

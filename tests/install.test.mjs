@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {fixture,ok,tree,json,read,put,hash,kitRoot,currentVersion} from './helpers.mjs';
+import {fixture,ok,tree,json,read,put,hash,kitRoot,currentVersion,withoutCloseout} from './helpers.mjs';
 import {installedManifest} from '../scripts/manifest.mjs';
 import {createHash} from 'node:crypto';
 // 3.3.4: the kit owns marked blocks in AGENTS.md and CLAUDE.md.
@@ -88,7 +88,8 @@ test('K.2 fresh install proves all eight steps, default home, baseline, gate and
   const hook=ok(f.exec('git',['-C',f.memory,'-c','user.name=kit-test','-c','user.email=kit-test@example.invalid','hook','run','pre-commit']));assert.match(hook.stdout+hook.stderr,/0 FAIL/);
   assert.equal(read(path.join(f.target,'CLAUDE.md')),BEGIN+'\n'+'@AGENTS.md\n'+END+'\n');
   assert.equal((read(path.join(f.target,'AGENTS.md')).match(/^## Memory gate/gm)||[]).length,1);
-  const settings=json(path.join(f.target,'.claude/settings.json'));assert.deepEqual(settings.unrelated,{keep:true});assert.equal(settings.hooks.SessionStart.length,1);
+  // Since 3.4.0 install also adds the close-out hooks; withoutCloseout checks each is there once and takes it out.
+  const settings=withoutCloseout(json(path.join(f.target,'.claude/settings.json')));assert.deepEqual(settings.unrelated,{keep:true});assert.equal(settings.hooks.SessionStart.length,1);
   const first=tree(f.target,{git:true}),memoryTree=tree(f.memory);assert.equal(f.install().status,1);assert.deepEqual(tree(f.target,{git:true}),first);assert.deepEqual(tree(f.memory),memoryTree);assert.equal(f.git(f.memory,'rev-list','--count','HEAD'),'1');
   const probes=path.join(engine,'recall-probes.json'),config=path.join(engine,'memory.config.json');put(probes,'{"local":true}\n');const c=json(config);c.caps.topic.warnBytes=7000;put(config,JSON.stringify(c));
   assert.equal(f.install().status,1);assert.equal(read(probes),'{"local":true}\n');assert.equal(json(config).caps.topic.warnBytes,7000);
@@ -118,7 +119,7 @@ test('K.2 environment custom path and existing AGENTS, CLAUDE and duplicate hook
   const decisions=put(path.join(f.root,'decisions.json'),JSON.stringify({version:1,project:'fixture',decisions:{[id]:{outcome:'keep',reason:'Host rule.',decidedBy:'fixture'}}}));
   ok(f.install(['--instructions-decisions',decisions]));assert.equal(json(path.join(f.target,'scripts/memory/KIT.local.json')).memoryDir,f.env.CLAUDE_MEMORY_DIR);
   const template=read(path.join(kitRoot,'templates/AGENTS-memory-gate.md'));
-  assert.equal(read(path.join(f.target,'AGENTS.md')),BEGIN+'\n'+template+END+'\n\n'+RULES+'\nExisting rules.\n');assert.equal(read(path.join(f.target,'CLAUDE.md')),'Existing import.\n\n'+BEGIN+'\n'+'@AGENTS.md\n'+END+'\n');assert.equal(json(path.join(f.target,'.claude/settings.json')).hooks.SessionStart.length,1);
+  assert.equal(read(path.join(f.target,'AGENTS.md')),BEGIN+'\n'+template+END+'\n\n'+RULES+'\nExisting rules.\n');assert.equal(read(path.join(f.target,'CLAUDE.md')),'Existing import.\n\n'+BEGIN+'\n'+'@AGENTS.md\n'+END+'\n');assert.equal(withoutCloseout(json(path.join(f.target,'.claude/settings.json'))).hooks.SessionStart.length,1);
 });
 test('K.2 missing git identity uses commit-only fallback',t=>{
   const f=fixture(t);put(f.env.GIT_CONFIG_GLOBAL,'[core]\n autocrlf = false\n');

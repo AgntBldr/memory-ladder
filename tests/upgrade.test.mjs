@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import childProcess from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
 import {generateMemoryIndex,gateCheckIds} from '../engine/memory-index.mjs';
-import {fixture,ok,tree,json,read,put,bump,hash,nextVersion,versionPattern,nextVersionPattern,assertInstructionSpans} from './helpers.mjs';
+import {fixture,ok,tree,json,read,put,bump,hash,nextVersion,versionPattern,nextVersionPattern,assertInstructionSpans,withoutCloseout} from './helpers.mjs';
 
 test('L4 guard merge preserves foreign hooks and is idempotent', async () => {
   const {mergeGuardHooks,options,usage} = await import('../scripts/install.mjs');
@@ -32,7 +32,8 @@ test('L4 install no-guard persists with memoryDir and upgrade honors it', t => {
   assert.equal(local.guard, false); assert.equal(local.memoryDir, f.memory);
   const r = ok(f.cli('scripts/upgrade.mjs', ['--target', f.target, '--live-memory'], bump(f)));
   assert.ok(r.stdout.split(/\r?\n/).includes('settings: skipped (KIT.local.json guard: false)'));
-  assert.equal(json(path.join(f.target, '.claude/settings.json')).hooks.PreToolUse, undefined);
+  // Since 3.4.0 the close-out hooks are added whatever the guard setting; withoutCloseout checks each is there once and takes it out.
+  assert.equal(withoutCloseout(json(path.join(f.target, '.claude/settings.json'))).hooks.PreToolUse, undefined);
 });
 
 test('L4 upgrade creates missing settings, plans hooks, and prints instructions hint verbatim', t => {
@@ -180,7 +181,8 @@ test('L4 install adds guard when SessionStart is already present and when settin
     const f=fixture(t),file=path.join(f.target,'.claude/settings.json');
     if(present) put(file,JSON.stringify(json(path.resolve('templates/settings.sessionstart.json'))));else fs.unlinkSync(file);
     const r=ok(f.install());assert.ok(r.stdout.split(/\r?\n/).includes('settings: guard hooks added (PreToolUse Bash|PowerShell, UserPromptSubmit)'));
-    const settings=json(file);assert.equal(settings.hooks.SessionStart.length,1);
+    // Since 3.4.0 install also adds the close-out hooks; withoutCloseout checks each is there once and takes it out.
+    const settings=withoutCloseout(json(file));assert.equal(settings.hooks.SessionStart.length,1);
     assert.deepEqual(settings.hooks.PreToolUse,json(path.resolve('templates/settings.guard.json')).hooks.PreToolUse);
     assert.deepEqual(settings.hooks.UserPromptSubmit,[...json(path.resolve('templates/settings.guard.json')).hooks.UserPromptSubmit,...json(path.resolve('templates/settings.newsession.json')).hooks.UserPromptSubmit]);
   }

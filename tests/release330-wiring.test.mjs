@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {fixture,ok,put,read,json,tree,kitRoot,hash,assertInstructionSpans} from './helpers.mjs';
+import {fixture,ok,put,read,json,tree,kitRoot,hash,assertInstructionSpans,withoutCloseout} from './helpers.mjs';
 import {mergeNewSessionHooks,sessionPermission,standardBlockPlan,mirrorWrites,distributionRefusals} from '../scripts/install-safety.mjs';
 import {ownedFiles} from '../scripts/manifest.mjs';
 import {withMemoryLock} from '../engine/memory-lock.mjs';
@@ -142,7 +142,8 @@ test('install preserves foreign hooks beside guard and independent phrase hook; 
   const foreign={hooks:[{type:'command',command:'foreign guard'}]};
   put(file,JSON.stringify({hooks:{UserPromptSubmit:[foreign]},permissions:{allow:['Read'],deny:['Write']}}));
   ok(f.install());
-  const settings=json(file);
+  // Since 3.4.0 install also adds the close-out hooks; withoutCloseout checks each is there once and takes it out.
+  const settings=withoutCloseout(json(file));
   assert.deepEqual(settings.hooks.UserPromptSubmit[0],foreign);
   assert.equal(settings.hooks.UserPromptSubmit.length,3);
   assert.equal(settings.hooks.UserPromptSubmit.filter(e=>e.hooks.some(h=>h.command===command)).length,1);
@@ -153,13 +154,15 @@ test('install preserves foreign hooks beside guard and independent phrase hook; 
 test('opt-out persists without guard and true restores hook and permission at equal version',t=>{
   const f=fixture(t);ok(f.install(['--no-guard']));
   const file=path.join(f.target,'.claude/settings.json'),local=path.join(f.target,localFile);
-  assert.equal(json(file).hooks.UserPromptSubmit.length,1);assert.equal(json(file).hooks.PreToolUse,undefined);
+  // Since 3.4.0 the close-out hooks are added too (--no-guard leaves them); kit = settings without them, each checked present once.
+  const kit=()=>withoutCloseout(json(file));
+  assert.equal(kit().hooks.UserPromptSubmit.length,1);assert.equal(kit().hooks.PreToolUse,undefined);
   ok(upgrade(f,['--no-new-session-hook']));assert.equal(json(local).newSessionHook,false);
-  assert.equal(json(file).hooks.UserPromptSubmit.length,0);assert.ok(!json(file).permissions.allow.includes(sessionPermission));
-  ok(upgrade(f));assert.equal(json(file).hooks.UserPromptSubmit.length,0);
+  assert.equal(kit().hooks.UserPromptSubmit,undefined);assert.ok(!json(file).permissions.allow.includes(sessionPermission));
+  ok(upgrade(f));assert.equal(kit().hooks.UserPromptSubmit,undefined);
   put(local,JSON.stringify({...json(local),newSessionHook:true}));
   const before=snapshot(f);assert.equal(upgrade(f,['--check']).status,1);assert.deepEqual(snapshot(f),before);
-  ok(upgrade(f));assert.equal(json(file).hooks.UserPromptSubmit.length,1);assert.ok(json(file).permissions.allow.includes(sessionPermission));
+  ok(upgrade(f));assert.equal(kit().hooks.UserPromptSubmit.length,1);assert.ok(json(file).permissions.allow.includes(sessionPermission));
   const stable=tree(f.target);ok(upgrade(f));assert.deepEqual(tree(f.target),stable);
 });
 

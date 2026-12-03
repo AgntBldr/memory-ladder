@@ -156,6 +156,8 @@ Thresholds here are shipped defaults in `engine/memory.config.json`; installed p
 
 **hardrule.size** - WARN above 2,048 bytes and FAIL above 4,096; retain every operational value in the card and move explanation/history to linked backgrounds. Where: hard-rule memory files; `caps.hardRule`. See also: hard-rule card.
 
+**hooks.closeout** - WARN when a project whose Claude Code settings carry the kit's hooks lacks one of the five close-out hooks under its own event (and the edit tools' matcher); FAIL when they are wired but scripts/memory/memory-closeout.mjs is missing; silent when KIT.local.json sets closeout: false. Where: engine/memory-check.mjs. See also: memory-closeout.mjs, settings.closeout.json.
+
 **index.hot-budget** - WARN when mandatory topics and active pins alone exceed the generated hot budget of 8,192 bytes; review routes, pins and descriptions rather than dropping required information. Where: generated memory indexes; `caps.index.hotBytes`. See also: hot page, pin.
 
 **index.hot-reserve** - WARN, per generated hot page, when fewer than 1,024 bytes (`caps.index.hotReserveBytes`) are free: the page's budget (`caps.index.hotBytes`, 8,192) minus its header, topics, pinned lessons and footer, counted before the newest lessons fill what is left. A page this full has no room for new lessons; move a topic or a pin down a layer (a lesson or a background file) and never raise `hotBytes`. A page over its whole budget gets this WARN as well as `index.hot-budget`. It is separate from the pin ceiling setting `caps.index.pinSlackBytes`. Where: generated hot pages `INDEX-<family>.md`; `caps.index`. See also: hot page, index.hot-budget, caps.index.hotReserveBytes.
@@ -648,6 +650,8 @@ are not copied.
 
 **memory-chars.mjs repair** - Dry-run character repair; --write requires an exact UTF-8-to-Windows-1252 round-trip and unchanged intervening segments and byte totals. Allow entries, encoding discussion and lines containing both forms are report-only; invalid UTF-8 files are skipped and reported; snapshots restore on regeneration failure. Where: engine/memory-chars.mjs. See also: chars.mojibake, memory-lock.mjs.
 
+**memory-closeout.mjs** - Close-out hooks and receipt: session-start, edit, prompt, stop and precompact read hook JSON on stdin; report, done, watch DIR and restart are commands. Work is measured by content from the session start or the last receipt. Where: engine/memory-closeout.mjs. See also: close-out receipt, settings.closeout.json, hooks.closeout.
+
 **memory-guard.mjs** - Command guard with pretooluse, prompt, test FILE and replay FILE commands; runtime errors fail open with a problem-naming context message. Where: engine/memory-guard.mjs. See also: settings.guard.json, enforce-rules.json.
 
 **memory-guard.mjs pretooluse** - Consumes hook JSON on stdin and checks Bash or PowerShell command text; ignores other tools and absent command strings. Rule paths resolve against --repo, then CLAUDE_PROJECT_DIR, then the root derived from the module location, never the hook cwd. Where: engine/memory-guard.mjs. See also: guard action, caps.guard.rules.
@@ -663,6 +667,8 @@ are not copied.
 **piped-gate** - Bash starter warning for a piped check gating git commit or push with && or ||; read-only segment heads, semicolon and newline separators are excluded, and pipefail or PIPESTATUS suppresses it. Where: engine/enforce-rules.kit.json. See also: memory-guard.mjs replay, guard action.
 
 **piped-gate-ps** - PowerShell starter warning for piped checks followed by commit or push through semicolon, if ($?) or && forms, including & git and git.exe. Where: engine/enforce-rules.kit.json. See also: memory-guard.mjs replay, guard action.
+
+**settings.closeout.json** - Install-input hook template for the close-out hooks: SessionStart, PreToolUse Edit|Write|MultiEdit|NotebookEdit, UserPromptSubmit, Stop and PreCompact; not an owned installed template. Where: templates/settings.closeout.json. See also: memory-closeout.mjs, --no-closeout.
 
 **settings.guard.json** - Install-input hook template for PreToolUse Bash|PowerShell and UserPromptSubmit, each with a five-second timeout; not an owned installed template. Where: templates/settings.guard.json. See also: memory-guard.mjs pretooluse, memory-guard.mjs prompt.
 
@@ -727,6 +733,8 @@ are not copied.
 **topic.line** - One warning per non-special, non-generated file counts long body lines outside fences and verbatim payloads; indented lines remain report-only. Session-start skips this, split.chain and chars checks. Where: engine/memory-check.mjs. See also: caps.topic.warnLineChars.
 
 ## 3.2.7 installation and upgrade
+
+**--no-closeout** - Install/upgrade preference persisted as closeout: false in KIT.local.json; the close-out hooks are not added and the gate does not ask for them. Where: scripts/install.mjs. See also: settings.closeout.json.
 
 **--no-guard** - Install/upgrade preference persisted as guard: false in KIT.local.json, merged without discarding memoryDir. Later upgrades honor it. Where: scripts/install.mjs. See also: settings.guard.json.
 

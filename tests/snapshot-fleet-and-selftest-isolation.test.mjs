@@ -13,8 +13,8 @@ import {fleet} from '../engine/memory-fleet.mjs';
 import {migrateRoutes} from '../engine/memory-migrate.mjs';
 const cfg=()=>json(path.join(kitRoot,'engine/memory.config.json'));
 test('release version and log hygiene',()=>{
- assert.equal(read(path.join(kitRoot,'VERSION')).trim(),'3.3.10');
- assert.equal(cfg().engine_version,'3.3.10');
+ assert.equal(read(path.join(kitRoot,'VERSION')).trim(),'3.4.1');
+ assert.equal(cfg().engine_version,'3.4.1');
 });
 test('log hygiene',()=>{
  assert.match(read(path.join(kitRoot,'.gitignore')),/^tests\/\*\.log$/m);

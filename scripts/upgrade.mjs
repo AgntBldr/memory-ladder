@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {isDirect,normalizeEol,matchEol,inRepoMemory,pathKey,canonicalPathFresh,slash,read,isIndexPage,refuseSpecial,removeQuietly,scratchFolder} from '../engine/lib.mjs';
 import {marker as hookMarker,hookText,linkedWorktree,cleanGitEnv} from '../engine/install-hooks.mjs';
 import {kitRoot, installedManifest, ownedFiles, installedPath, hash} from './manifest.mjs';
-import {options, usage, readJSON, write, writeJSON, resolveMemory, backupDirectory, withIgnores, mergeGuardHooks} from './install.mjs';
+import {options, usage, readJSON, write, writeJSON, resolveMemory, backupDirectory, withIgnores, mergeGuardHooks, mergeCloseoutHooks, closeoutStatus} from './install.mjs';
 import {withMemoryLock,isLockName,isLockPath,withLockIgnores,PUSH_LOCK} from '../engine/memory-lock.mjs';
 import {migrateRoutes} from '../engine/memory-migrate.mjs';
 import {memoryFiles} from '../engine/lib.mjs';
@@ -419,6 +419,8 @@ function planUnprinted(opts, root, hooks={}) {
   if(!settings || typeof settings!=='object' || Array.isArray(settings)) throw new Error('settings.json must be an object');
   const guardAdded=!skipGuard && mergeGuardHooks(settings,readJSON(path.join(root,'templates/settings.guard.json')));
   if(opts['no-guard']) local.guard=false;
+  const closeoutAdded=!(opts['no-closeout'] || local.closeout===false) && mergeCloseoutHooks(settings,readJSON(path.join(root,'templates/settings.closeout.json')));
+  if(opts['no-closeout']) local.closeout=false;
   const sessionChanged=sessionSettings(settings,local,opts,root);
   const skills=skillPlan(target,root,oldManifest,local,opts);
   for(const file of skills.kept) delete nextManifest.files[file];
@@ -433,6 +435,7 @@ function planUnprinted(opts, root, hooks={}) {
   for(const [file] of mirrors) console.log('skill mirror planned: '+path.relative(target,file));
   const seedMissing=!fs.existsSync(path.join(engine,'enforce-rules.json'));
   console.log('settings: '+(opts['no-guard']?'skipped (--no-guard)':local.guard===false?'skipped (KIT.local.json guard: false)':guardAdded?`guard hooks ${opts.check ? 'would add' : 'added'} (PreToolUse Bash|PowerShell, UserPromptSubmit)`:'present'));
+  console.log(closeoutStatus(opts,local,closeoutAdded));
   const engineChanged=Object.entries(nextManifest.files).some(([file,expected])=>file.startsWith('scripts/memory/')&&(!fs.existsSync(inside(target,file))||hash(checked(inside(target,file)))!==expected));
   const edited=Object.keys(oldManifest.files).filter(f=>!fs.existsSync(inside(target,f))||hash(checked(inside(target,f)))!==oldManifest.files[f]);
   const keptSkills=edited.filter(f=>f.endsWith('/SKILL.md')&&fs.existsSync(inside(target,f))&&!opts['force-skills']&&!skills.replaceSkills.includes(f.split('/')[2]));
@@ -445,8 +448,8 @@ function planUnprinted(opts, root, hooks={}) {
   const instructionRefusal=opts['memory-only']?null:instructionPlan.refusal;
   const plan={root,target,engine,receipt,refusals,version,edited,runLog:[],updates:new Map(),projectChanges:[],memoryChanges:[],memoryLog:[],hook:{},
     memory:memory.dir,memorySource:memory.source,memoryOnly:Boolean(opts['memory-only']),instructions:instructionPlan,instructionRefusal,
-    checkExit:Boolean(refusals.length||instructionRefusal||newer(version,receipt.version)||edited.some(f=>!keptSkills.includes(f))||engineChanged||legacySkills||guardAdded||sessionChanged||gateUpdate||mirrors.length||localChanged||seedMissing),
-    noop:version===receipt.version&&!engineChanged&&!legacySkills&&!opts['force-skills']&&!skills.replaceSkills.length&&!guardAdded&&!sessionChanged&&!gateUpdate&&!mirrors.length&&!localChanged&&!seedMissing,
+    checkExit:Boolean(refusals.length||instructionRefusal||newer(version,receipt.version)||edited.some(f=>!keptSkills.includes(f))||engineChanged||legacySkills||guardAdded||closeoutAdded||sessionChanged||gateUpdate||mirrors.length||localChanged||seedMissing),
+    noop:version===receipt.version&&!engineChanged&&!legacySkills&&!opts['force-skills']&&!skills.replaceSkills.length&&!guardAdded&&!closeoutAdded&&!sessionChanged&&!gateUpdate&&!mirrors.length&&!localChanged&&!seedMissing,
     same:version===receipt.version&&!engineChanged};
   // Never fails open: an unknown worktree state is kept as a refusal (made after the S2 listing, so a listing
   // failure keeps its own message), and no hook is planned.
@@ -479,7 +482,7 @@ function planUnprinted(opts, root, hooks={}) {
       return true;
     });
     const updates=new Map(replace.map(f=>[installedPath(f),fs.readFileSync(path.join(root,f))]));
-    if(guardAdded||sessionChanged) updates.set('.claude/settings.json',JSON.stringify(settings,null,2)+'\n');
+    if(guardAdded||closeoutAdded||sessionChanged) updates.set('.claude/settings.json',JSON.stringify(settings,null,2)+'\n');
     if(localChanged) updates.set('scripts/memory/KIT.local.json',JSON.stringify(local,null,2)+'\n');
     for(const [file,data] of instructionPlan.writes) updates.set(slash(path.relative(target,file)),data);
     if(seedMissing) updates.set('scripts/memory/enforce-rules.json',fs.readFileSync(path.join(root,'templates/enforce-rules.json')));

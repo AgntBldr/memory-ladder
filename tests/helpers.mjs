@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import { kitRoot, files, hash } from '../scripts/manifest.mjs';
 export { kitRoot, files, hash };
 export const read = f => fs.readFileSync(f,'utf8');
@@ -33,6 +34,23 @@ export function fixture(t) {
   return {root,target,home,env,exec,git,cli,install,memory:path.join(home,'.claude/projects',target.replace(/[^A-Za-z0-9]/g,'-'),'memory')};
 }
 export function ok(r) { assert.equal(r.status,0,r.stdout+r.stderr); return r; }
+// Since 3.4.0 install and upgrade add the close-out hooks (templates/settings.closeout.json) to .claude/settings.json.
+// A fixture that compares settings with an earlier copy passes them through this first: each template entry must be
+// present exactly once under its own event, and the copy returned has those entries removed, with any event array the
+// removal leaves empty deleted. The settings passed in are not changed.
+export function withoutCloseout(settings) {
+  const template=json(path.join(kitRoot,'templates/settings.closeout.json')).hooks,copy=structuredClone(settings);
+  assert.ok(copy?.hooks&&typeof copy.hooks==='object'&&!Array.isArray(copy.hooks),'settings.json has a hooks object');
+  for(const [event,entries] of Object.entries(template)) for(const entry of entries) {
+    const list=copy.hooks[event];
+    assert.ok(Array.isArray(list),'hooks.'+event+' is an array');
+    const found=list.flatMap((candidate,index)=>isDeepStrictEqual(candidate,entry)?[index]:[]);
+    assert.equal(found.length,1,'the close-out entry is present exactly once under hooks.'+event);
+    list.splice(found[0],1);
+    if(!list.length) delete copy.hooks[event];
+  }
+  return copy;
+}
 // An instruction file after an update differs from before only in span 1 (the old section, or the old block,
 // or the appended end) and span 2 (kept lines added at the end of an existing Project rules section).
 // The block must hold the template, and every other byte, Project rules included, must be unchanged.

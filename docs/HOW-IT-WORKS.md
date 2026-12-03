@@ -32,7 +32,7 @@ Follow instructions and router triggers. Defaults below come from [memory.config
 | Engine | `scripts/memory/` | Gate, recall, capture and checkpoint commands | Config supplies limits; no source-file size cap |
 | History | Memory folder's `.git/` and private remote | Checkpoint or recovery | Ahead WARN at 1 commit / FAIL at 10; remote configured separately |
 
-The [gate](GLOSSARY.md#the-gate-and-its-findings) permits zero state headings; the writing routine requires exactly one current block. Brain node length checks are disabled by default; if enabled, they warn above 350 body words or 200 summary characters. Hand-written indexes use per-file pins instead of the generated hot-page budget: ratcheting sets the smaller of the old pin and current size plus 1024 bytes, with a warning below 400 bytes of remaining room. [About the limits](LIMITS.md) explains what each limit protects and where each number came from.
+The [gate](GLOSSARY.md#the-gate-and-its-findings) permits zero state headings; the writing routine requires exactly one current block. [About the limits](LIMITS.md) explains what each limit protects and where each number came from.
 
 Install seeds a sessions route; add families and brain cards as needed. See [the routine](../skills/memory-ladder/SKILL.md).
 
@@ -55,14 +55,15 @@ Use `/new-session` for a read-only start and `/handover` to save lessons, CURREN
 
 That order comes from [memory-checkpoint.mjs](../engine/memory-checkpoint.mjs). `--no-push` still commits; `--dry-run` does neither. A failed push leaves the commit and exits 2. Checkpoint flags: see the [glossary](GLOSSARY.md#sessions-and-claims-335).
 
-These synthetic excerpts use engine 3.3.10 and `~/memory`; timings vary. `--no-git` skips Git health and committed-age checks.
+These synthetic excerpts use engine 3.4.1 and `~/memory`; timings vary. `--no-git` skips Git health and committed-age checks.
 
 Install output (excerpt; paths abbreviated):
 
 ```text
+close-out hooks: added (SessionStart, PreToolUse edits, UserPromptSubmit, Stop, PreCompact)
 memory: ~/memory (--memory-dir)
 WARN repo.remote . memory repo has no remote
-memory-check 3.3.10 [all]: 0 FAIL, 1 WARN, 0 allowed, 4 files, 0 inbox notes, 1 KB, 159 ms
+memory-check 3.4.1 [all]: 0 FAIL, 1 WARN, 0 allowed, 4 files, 0 inbox notes, 1 KB, 159 ms
 memory gate hook installed; checks before saving a Git commit: ~/memory/.git/hooks/pre-commit
 Self-test: node --test scripts/memory/memory.selftest.mjs
 ```
@@ -76,7 +77,7 @@ node scripts/memory/memory-check.mjs --no-git --memory-dir ~/memory
 ```text
 memory: ~/memory (--memory-dir)
 WARN repo.git-skipped . git health and committed-age checks skipped (--no-git)
-memory-check 3.3.10 [all]: 0 FAIL, 1 WARN, 0 allowed, 4 files, 0 inbox notes, 1 KB, 29 ms
+memory-check 3.4.1 [all]: 0 FAIL, 1 WARN, 0 allowed, 4 files, 0 inbox notes, 1 KB, 29 ms
 ```
 
 Startup of the same fixture:
@@ -86,7 +87,7 @@ node scripts/memory/memory-check.mjs --no-git --session-start --memory-dir ~/mem
 ```
 
 ```text
-memory gate: ok (0 allowed, 1 warn, engine 3.3.10)
+memory gate: ok (0 allowed, 1 warn, engine 3.4.1)
 ```
 
 The warning reports the skipped Git checks. “ok” means no unallowed FAIL, not zero warnings.
@@ -149,6 +150,12 @@ push: skipped
 
 This demonstrates the announced order, not completed rotation, commit or push.
 
+### Close-out hooks (3.4.0)
+
+Claude Code closes out each round without being asked. At session start, `memory-closeout.mjs` notes HEAD and a hash of every changed file, so earlier changes never count. When a turn ends with work changed since then, the Stop hook asks for a close-out: record the round, write lessons or decide none, then run the receipt, `node scripts/memory/memory-closeout.mjs done --memory updated --lessons "none (<reason>)" --roadmap updated`, which checks each statement against the files. `node scripts/memory/memory-closeout.mjs report` answers "safe to compact?".
+
+A manual `/compact` with unrecorded work is refused unless it starts with `--force`; an automatic compaction is never refused, and the owner's messages since the receipt are shown again after it. Settings live in `closeout` in memory.config.json: `stop` (nudge, block or off), `require` and `pushRef` for host rules, `roadmap`, `records`, `ignore` and `blockManualCompact`.
+
 ## 4. How memory stays small
 
 <picture>
@@ -157,8 +164,6 @@ This demonstrates the announced order, not completed rotation, commit or push.
 </picture>
 
 [Interactive diagram](diagrams/README.md) · [Archify source](diagrams/lesson-lifecycle.json)
-
-Several lessons use a filled Markdown batch outside memory. When a rule recurs, record a dated cause with `repeat`, then decide enforcement with `enforce`; the full commands and thresholds are below.
 
 A lesson is one file. Capture allocates the next numeric lesson identity and requires known router families; generated membership comes from `metadata.route`. Fill TODO before checking. A changed lesson also makes indexes stale until regeneration, so the practical loop is **fill → regenerate → gate**.
 
@@ -198,13 +203,10 @@ The [gate implementation](../engine/memory-check.mjs) reads content, links, caps
 | --- | --- |
 | `router.lines` | Keep the router at most 200 lines; warning above 150. |
 | `chars.*` | Preview `memory-chars.mjs repair`, allow deliberate examples, then `--write`; fix residues by hand. |
-| `lesson.enforce`, `lesson.enforced`, `lesson.repeats` | Record repeats and a valid decision; see the repeat flow below. |
 | `lesson.unfilled-body` | Fill an empty exact prompt section. |
 | `lesson.draft`, `lesson.draft-text` | Finish the draft lesson: fill Why and How to apply and delete the `draft:` line; a draft without its text is damaged. |
 | `lesson.kind`, `lesson.kind-missing`, `lesson.trigger` | Classify lessons and add a cue before repeating the mistake. |
 | `date.future`, `enforce.rules`, `config.caps` | Repair dates, rules or invalid configuration. |
-| `split.chain`, `topic.line` | Repair back links and long paragraphs; hand-review reported numbering/order/list problems. |
-| `lesson.unfilled` | Replace the TODO description and fill why/how content. |
 | `desc.length`, `topic.size`, `router.size`, `hardrule.size` | Keep the summary short; move detail to the appropriate deeper file. |
 | `state.headings` | Replace old state with one current block. |
 | `route.missing`, `route.unknown` | Use a family linked in the router. |
@@ -226,7 +228,7 @@ Running the normal gate with `--no-git` in the demo after replacing the first le
 memory: ~/memory (--memory-dir)
 FAIL desc.length lesson-001-quote-shell-arguments.md description is 401 chars (max 400)
 WARN repo.git-skipped . git health and committed-age checks skipped (--no-git)
-memory-check 3.3.10 [all]: 1 FAIL, 1 WARN, 0 allowed, 10 files, 0 inbox notes, 3 KB, 42 ms
+memory-check 3.4.1 [all]: 1 FAIL, 1 WARN, 0 allowed, 10 files, 0 inbox notes, 3 KB, 42 ms
 ```
 
 The normal command exited 1; the same failure under `--session-start` exited 0. Restoring its concise description and regenerating produced:
@@ -234,7 +236,7 @@ The normal command exited 1; the same failure under `--session-start` exited 0. 
 ```text
 memory: ~/memory (--memory-dir)
 WARN repo.git-skipped . git health and committed-age checks skipped (--no-git)
-memory-check 3.3.10 [all]: 0 FAIL, 1 WARN, 0 allowed, 10 files, 0 inbox notes, 2 KB, 47 ms
+memory-check 3.4.1 [all]: 0 FAIL, 1 WARN, 0 allowed, 10 files, 0 inbox notes, 2 KB, 47 ms
 ```
 
 The cap failure is clean again. The intentional skipped-Git warning remains, and the shelf example adds a second warning.

@@ -16,14 +16,15 @@ Needs: Node 22 or newer, Git with a name and email set (Git for Windows on Windo
 the project folder as a Git repository (`git init` first if it is not), and a private Git remote for the memory.
 
 1. **Get the kit next to the project**, not inside it:
-   `git clone --branch <tag> <KIT_REMOTE> <KIT>` (or copy the kit folder). Use `v3.3.10` with this
+   `git clone --branch <tag> <KIT_REMOTE> <KIT>` (or copy the kit folder). Use `v3.4.1` with this
    guide, or read the guide shipped with your chosen release. The kit is the original; everything installed is a copy, so never
    edit the installed engine by hand.
 2. **Preview**: `node <KIT>/scripts/install.mjs --target <PROJECT> --dry-run` prints every file it would write
    and changes nothing.
 3. **Install**: `node <KIT>/scripts/install.mjs --target <PROJECT>`. It writes `scripts/memory/` (engine, config,
-   probes, `KIT.json` receipt, `MANIFEST.json`), the four skills (`memory-ladder`, `memory-review`, `new-session`, `handover`) under `.claude/skills/`, SessionStart, PreToolUse and UserPromptSubmit hooks in
-   `.claude/settings.json` (other settings kept), the memory-gate block in `AGENTS.md` (or `CLAUDE.md` when that
+   probes, `KIT.json` receipt, `MANIFEST.json`), the four skills (`memory-ladder`, `memory-review`, `new-session`, `handover`) under `.claude/skills/`, SessionStart, PreToolUse, UserPromptSubmit, Stop and PreCompact hooks in
+   `.claude/settings.json` (other settings kept; the close-out hooks among them make each session record its work
+   before it stops, and `--no-closeout` leaves them out), the memory-gate block in `AGENTS.md` (or `CLAUDE.md` when that
    is the only instructions file), and a starter private memory (router, one sessions index, one state file)
    with a baseline commit. When the project already has a `brain/` folder, it also writes the brain index.
    The gate summary must report `0 FAIL`; the one expected WARN on a fresh install is `repo.remote`.
